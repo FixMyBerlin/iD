@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import fetchMock from 'fetch-mock';
 
 import { tildaNotesConfig, tildaNotesConfigured, tildaNotesPageUrl } from '../../../modules/tilda_notes/config';
 import { tildaNoteMarkdown } from '../../../modules/tilda_notes/markdown';
 import { TildaNote } from '../../../modules/tilda_notes/note';
 import { isTildaNoteHashId, tildaNoteHashId } from '../../../modules/tilda_notes/hash';
-import { services, serviceTildaNotes } from '../../../modules/services';
+import { services, serviceOsm, serviceTildaNotes } from '../../../modules/services';
 
 describe('tilda_notes/config', () => {
     it('is off without a config and on with origin, region and folder', () => {
@@ -82,5 +83,29 @@ describe('tilda_notes/hash', () => {
         expect(tildaNoteHashId()).toBe('tilda-note/41');
         serviceTildaNotes.selectedID(null);
         services.tildaNotes = before;
+    });
+});
+
+describe('tilda_notes/service', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+        fetchMock.reset();
+        serviceTildaNotes.reset();
+    });
+
+    it('asks TILDA for a token with the notes scope, sending the OSM token', async () => {
+        tildaNotesConfig({ origin: 'https://tilda.example', regionSlug: 'berlin', folderId: 7 });
+        vi.spyOn(serviceOsm, 'authenticated').mockReturnValue(true);
+        vi.spyOn(serviceOsm, 'getAccessToken').mockReturnValue('osm-token');
+        fetchMock.mock('https://tilda.example/api/auth/osm-token?scope=notes', {
+            token: 'tilda-token', expiresAt: new Date(Date.now() + 3_600_000).toISOString()
+        });
+        fetchMock.mock('https://tilda.example/api/notes/berlin/7/41', 404);
+
+        await new Promise(resolve => { serviceTildaNotes.loadNote('41', resolve); });
+
+        const [url, init] = fetchMock.calls()[0];
+        expect(url).toBe('https://tilda.example/api/auth/osm-token?scope=notes');
+        expect(init).toMatchObject({ method: 'POST', headers: { Authorization: 'Bearer osm-token' } });
     });
 });

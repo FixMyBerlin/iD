@@ -106,7 +106,7 @@ function getToken(): Promise<string> {
     }
 
     const generation = _generation;
-    const request = fetch(`${tildaNotesConfig().origin}/api/auth/osm-token`, {
+    const request = fetch(`${tildaNotesConfig().origin}/api/auth/osm-token?scope=notes`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${serviceOsm.getAccessToken()}` }
     }).then(async response => {
